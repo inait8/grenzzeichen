@@ -64,6 +64,7 @@ main{padding:12px;max-width:820px;margin:0 auto}
 <symbol id="ic14" viewBox="0 0 24 24"><path d="M3 19L21 5" style="stroke:var(--f);stroke-width:3"/></symbol>
 <symbol id="ic15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" style="stroke:var(--f);stroke-width:2.5"/></symbol>
 <symbol id="ic16" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.7" style="fill:currentColor"/><circle cx="12" cy="12" r="1.7" style="fill:currentColor"/><circle cx="18.5" cy="12" r="1.7" style="fill:currentColor"/></symbol>
+<symbol id="icNF" viewBox="0 0 24 24"><path d="M8.5 9a3.5 3.5 0 1 1 5.2 3.1c-1.2.7-1.7 1.3-1.7 2.4"/><circle cx="12" cy="18.4" r=".9" style="fill:currentColor"/></symbol>
 <symbol id="icF" viewBox="0 0 24 24"><path d="M3 8h18v12H3z"/><path d="M8 8l1.5-3h5L16 8"/><circle cx="12" cy="14" r="3.5"/></symbol>
 </defs></svg>
 <div id="toast" role="status"></div>
@@ -195,6 +196,7 @@ main{padding:12px;max-width:820px;margin:0 auto}
     <label class="kmf"><span>Bearbeiteter Teil (km)</span><input type="text" inputmode="decimal" id="kmL"></label>
     <label class="kmf"><span>Grenzstreifen freigemacht (km)</span><input type="text" inputmode="decimal" id="kmF"></label>
     <p class="mut" style="margin:6px 0 0" id="kmHint"></p></div>
+  <div class="card" id="nfCard"><b>Nicht gefunden (erst suchen, dann bestellen)</b><div class="tblw"><table class="t" id="nfList"></table></div></div>
   <div class="card"><b>Alle Symbole</b><div class="tblw"><table class="t" id="needTbl"></table></div></div>
   <div class="card"><b>Wo werden neue Grenzzeichen gebraucht?</b><div class="tblw"><table class="t" id="needList"></table></div>
     <div class="row" style="margin-top:8px"><button id="needCopy">Liste kopieren</button><span class="mut" id="needMsg"></span></div></div>
@@ -238,6 +240,9 @@ main{padding:12px;max-width:820px;margin:0 auto}
   .fld input,.fld select{width:100%}
   </style>
   <div class="card" id="steuForm"></div>
+  <div class="card" id="setCard"><b>Einstellungen</b>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="setCam"><span>Kamera öffnen, wenn ich auf „Foto“ tippe</span></label>
+    <p class="mut" style="margin:6px 0 0">Aus: „Foto“ ist nur ein Haken. An: Die Kamera öffnet sich, das Foto wird verkleinert (längste Seite 2000 Pixel) in der App gespeichert und bekommt die Nummer des Grenzzeichens als Dateinamen, zum Beispiel <b>III-1-2.jpg</b>. Weitere Fotos desselben Steins heißen <b>III-1-2_1.jpg</b>, <b>III-1-2_2.jpg</b> und so weiter. Der Schrägstrich der Nummer wird zu einem Bindestrich, Leerzeichen entfallen. Gesichert werden die Fotos im Reiter „Export“ als ZIP.</p></div>
 </section>
 
 <section id="v-exp" class="hide">
@@ -269,6 +274,12 @@ main{padding:12px;max-width:820px;margin:0 auto}
     <div class="row" style="margin:8px 0"><label class="filebtn"><span class="btnlike">Datei einlesen</span><input type="file" id="syncFile" accept=".json,.txt,application/json" class="hide"></label><button id="syncIn">Eingefügten Text einlesen</button><button id="syncUndo" class="sm">Letztes Einlesen rückgängig</button></div>
     <textarea id="syncTxt" placeholder="Oder hier den erhaltenen Text einfügen" style="margin-top:4px"></textarea>
     <p class="mut" id="syncMsg"></p>
+  </div>
+  <div class="card" id="phCard">
+    <b>Fotos</b>
+    <p class="mut" id="phInfo"></p>
+    <div class="row"><button class="pri" id="phDay">Fotos vom gewählten Tag (ZIP)</button><button id="phAll">Alle Fotos (ZIP)</button><button class="sm" id="phClear">Fotos löschen</button></div>
+    <p class="mut" id="phMsg"></p>
   </div>
   <div class="card">
     <b>Datensicherung</b>
@@ -350,6 +361,8 @@ details.card summary{font-size:12px;text-transform:uppercase;letter-spacing:.09e
 .rangeBot{display:flex;align-items:center;gap:8px;margin:12px 0}
 .rangeBot.hide,.rangeBar.hide{display:none}
 .rangeBar button:disabled,.rangeBot button:disabled{opacity:.35}
+.ib .pc{position:absolute;right:5px;bottom:3px;font-size:10px;font-weight:700;line-height:1}
+.plist{margin-top:8px;font-size:13px;display:grid;gap:6px}
 .btnlike{display:inline-block;padding:8px 12px;border:1px solid var(--ink);cursor:pointer;font-weight:500}
 .ib.ext::before{content:'';position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--ink)}
 .ib.on.ext::before{background:#111}
@@ -361,6 +374,7 @@ h1 span{color:#111}
 ::selection{background:var(--acc);color:#111}
 :focus-visible{outline:3px solid var(--ink);outline-offset:1px}
 </style>
+<input type="file" id="camIn" accept="image/*" capture="environment" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" tabindex="-1" aria-hidden="true">
 <script>
 "use strict";
 const TASKS=[
@@ -451,19 +465,19 @@ function renderDay(){
   $('dDate').value=date;renderRange();
   const p=P();
   const hasDay=x=>Object.values(x.nums||{}).some(a=>a.includes(date));
-  $('daySum').innerHTML=`<span class="chip">Heute bearbeitet: ${p.pts.filter(hasDay).length}</span><span class="chip" style="${p.pts.some(x=>Object.keys(x.todo||{}).length)?'border-color:var(--rd);color:var(--rd)':''}">Offen: ${p.pts.filter(x=>Object.keys(x.todo||{}).length).length}</span><span class="chip">Foto ${p.pts.filter(x=>x.foto).length}/${p.pts.length}</span><span class="chip">${p.pts.length} Punkte</span>`;
+  $('daySum').innerHTML=`<span class="chip">Heute bearbeitet: ${p.pts.filter(hasDay).length}</span><span class="chip" style="${p.pts.some(x=>Object.keys(x.todo||{}).length)?'border-color:var(--rd);color:var(--rd)':''}">Offen: ${p.pts.filter(x=>Object.keys(x.todo||{}).length).length}</span><span class="chip">Foto ${p.pts.filter(x=>x.foto).length}/${p.pts.length}</span>${p.pts.some(x=>x.nf)?`<span class="chip" style="border-color:var(--rd);color:var(--rd)">Nicht gefunden: ${p.pts.filter(x=>x.nf).length}</span>`:''}<span class="chip">${p.pts.length} Punkte</span>`;
   $('opt13').checked=diff13();
   document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.mode===mode()));
   $('modeHint').textContent=mode()==='begehung'?'Begehung: Antippen markiert rot, was noch gemacht werden muss. Besonderes (z. B. „nicht gefunden“) in die Notiz schreiben. Auch „in Ordnung“ (1) wird rot und in der Revision bestätigt.':'Revision: Antippen = erledigt. Rote Symbole wurden bei der Begehung festgestellt und sind noch offen.';
   const fs=$('flt');
   if(!fs.options.length){
-    fs.innerHTML='<option value="all">Alle Punkte</option><option value="today">Heute bearbeitet</option><option value="todo">Offen (rot)</option><option value="nofoto">Foto fehlt</option>'+'<option value="nothing">Noch nichts gemacht</option>';
+    fs.innerHTML='<option value="all">Alle Punkte</option><option value="today">Heute bearbeitet</option><option value="todo">Offen (rot)</option><option value="nofoto">Foto fehlt</option><option value="nf">Nicht gefunden (?)</option>'+'<option value="nothing">Noch nichts gemacht</option>';
   }
   fs.value=filt;
   const list=visible();
   $('ptList').innerHTML=list.length?list.map(x=>rowHtml(x)).join(''):'<p class="mut">'+(p.pts.length?'Keine Treffer.':'Noch keine Punkte. Unter „Punkte &amp; Import“ die Tabelle aus Access einfügen.')+'</p>'+(p.pts.length?'':'<button data-sample="1">Beispieldaten ansehen</button>');
-  $('legList').innerHTML=LEG.map(([n,t])=>`<li><span class="lg"><svg><use href="#ic${n}"/></svg></span><b>${n}</b> ${esc(t)}</li>`).join('')+'<li><span class="lg"><svg><use href="#icF"/></svg></span><b>Foto</b> Grenzzeichen fotografiert</li><li class="mut">Symbol 13: je nach Einstellung 1× tippen = weiß gemalt, 2× = schwarz gemalt, 3× = entfernen, oder 1× tippen = fertig.</li><li class="mut">Rot umrandet: bei der Begehung festgestellt, noch offen. In der Revision antippen = erledigt.</li>';
-  $('bulkIc').className='ic'+(LEG.length>15?' n16':'');$('bulkIc').innerHTML=icStrip(null,-1,true);
+  $('legList').innerHTML=LEG.map(([n,t])=>`<li><span class="lg"><svg><use href="#ic${n}"/></svg></span><b>${n}</b> ${esc(t)}</li>`).join('')+'<li><span class="lg"><svg><use href="#icF"/></svg></span><b>Foto</b> Grenzzeichen fotografiert</li><li><span class="lg"><svg><use href="#icNF"/></svg></span><b>?</b> Grenzzeichen nicht gefunden (nur in der App, kommt nicht in den Export)</li><li class="mut">Symbol 13: je nach Einstellung 1× tippen = weiß gemalt, 2× = schwarz gemalt, 3× = entfernen, oder 1× tippen = fertig.</li><li class="mut">Rot umrandet: bei der Begehung festgestellt, noch offen. In der Revision antippen = erledigt.</li>';
+  $('bulkIc').className='ic n16';$('bulkIc').innerHTML=icStrip(null,-1,true);
   $('legend').textContent='Grüner Punkt: an einem anderen Tag schon erledigt.';
 }
 function visible(){
@@ -472,6 +486,7 @@ function visible(){
   return p.pts.map((x,i)=>({x,i})).filter(({x,i})=>{
     if(v&&(i<v.from||i>v.to))return false;
     if(q&&!(x.nr.toLowerCase().includes(q)||(x.anm||'').toLowerCase().includes(q)))return false;
+    if(filt==='nf')return !!x.nf;
     if(filt==='nofoto')return !x.foto;
     if(filt==='todo')return Object.keys(x.todo||{}).length>0;
     if(filt==='today')return Object.values(x.nums||{}).some(a=>a.includes(date));
@@ -514,13 +529,14 @@ function icStrip(x,i,bulk){
     const d=x?((x.nums||{})[n]||[]):[],on=d.includes(date),was=d.some(a=>a!==date);
     const byN=x&&x.by&&x.by[n]||[],ext=byN.some(a=>a!==(S.me||'').trim()),st=n===13&&x?st13(x):'',ic=n===13&&diff13()?(st==='W'?'ic13w':st==='S'?'ic13s':'ic13'):'ic'+n;
     return `<button class="ib${on?' on':''}${was?' was':''}${x&&x.todo&&x.todo[n]?' todo':''}${ext?' ext':''}" ${bulk?`data-bn="${n}"`:`data-i="${i}" data-n="${n}" aria-pressed="${on}"`} title="${n}: ${esc(t)}${byN.length?' · von: '+esc(byN.join(', ')):''}" aria-label="${n}: ${esc(t)}"><svg><use href="#${ic}"/></svg><i>${n}</i></button>`}).join('')+
-   `<button class="ib${x&&x.foto?' on':''}" ${bulk?'data-bn="foto"':`data-foto="${i}" aria-pressed="${x&&x.foto?'true':'false'}"`} title="Foto" aria-label="Foto"><svg><use href="#icF"/></svg></button>`;
+   `<button class="ib${x&&x.nf?' todo on-nf':''}" ${bulk?'data-bn="nf"':`data-nf="${i}" aria-pressed="${x&&x.nf?'true':'false'}"`} title="Nicht gefunden (nur in der App)" aria-label="Nicht gefunden"><svg><use href="#icNF"/></svg></button>`+
+   `<button class="ib${x&&x.foto?' on':''}" ${bulk?'data-bn="foto"':`data-foto="${i}" aria-pressed="${x&&x.foto?'true':'false'}"`} title="Foto" aria-label="Foto"><svg><use href="#icF"/></svg>${S.cam&&x&&phCount(x)?`<b class="pc">${phCount(x)}</b>`:''}</button>`;
 }
 function rowHtml({x,i}){
   const open=openIdx===i;
   return `<div class="pt"><div class="ptop"><b>${esc(x.nr)}</b><small>${esc([x.typ?'Typ '+x.typ:'',x.anm].filter(Boolean).join(' · '))}</small><button class="sm" data-open="${i}" aria-expanded="${open}">Notiz${x.note?' •':''}</button></div>`+
-   `<div class="ic${LEG.length>15?' n16':''}">${icStrip(x,i,false)}</div>`+
-   (open?`<input type="text" class="note" data-note="${i}" value="${esc(x.note||'')}" placeholder="Anmerkung (kommt in die Spalte Anmerkung der Niederschrift)">`:'')+`</div>`;
+   `<div class="ic n16">${icStrip(x,i,false)}</div>`+
+   (open?`<input type="text" class="note" data-note="${i}" value="${esc(x.note||'')}" placeholder="Anmerkung (kommt in die Spalte Anmerkung der Niederschrift)">`+phPanel(x,i):'')+`</div>`;
 }
 let toastT;
 function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),2200)}
@@ -530,11 +546,15 @@ function loadSample(){const id=uid();S.projects[id]=sampleProj(id);S.cur=id;date
 $('ptList').onclick=e=>{if(e.target.closest('[data-sample]'))return loadSample();
   const o=e.target.closest('button[data-open]');if(o){const i=+o.dataset.open;openIdx=openIdx===i?-1:i;return renderDay()}
   const nb=e.target.closest('button[data-n]');if(nb){const x=P().pts[+nb.dataset.i],n=+nb.dataset.n,msg=tapSym(x,n);save();renderDay();toast(`${x.nr}: ${n} ${SHORT[n-1]} – ${msg}`);return}
-  const fb=e.target.closest('button[data-foto]');if(fb){const x=P().pts[+fb.dataset.foto];x.foto=!x.foto;save();renderDay();toast(`${x.nr}: Foto ${x.foto?'gemacht':'entfernt'}`);return}
+  const qb=e.target.closest('button[data-nf]');if(qb){const x=P().pts[+qb.dataset.nf];x.nf=x.nf?'':date;touch(x,'nf');save();renderDay();toast(`${x.nr}: ${x.nf?'nicht gefunden (rot, nur in der App)':'Markierung „nicht gefunden“ entfernt'}`);return}
+  const pd=e.target.closest('button[data-pdel]');if(pd){const id=pd.dataset.pdel;if(pdelArm===id){pdelArm=null;idbDel(id).then(loadPh).catch(()=>{})}else{pdelArm=id;renderDay()}return}
+  const fb=e.target.closest('button[data-foto]');if(fb&&S.cam){camIdx=+fb.dataset.foto;$('camIn').click();return}
+  if(fb){const x=P().pts[+fb.dataset.foto];x.foto=!x.foto;save();renderDay();toast(`${x.nr}: Foto ${x.foto?'gemacht':'entfernt'}`);return}
   };
 $('ptList').oninput=e=>{const n=e.target.closest('input[data-note]');if(n){P().pts[+n.dataset.note].note=n.value;save()}};
 $('bulkIc').onclick=e=>{const b=e.target.closest('button[data-bn]');if(!b)return;const l=visible();if(!l.length)return;
-  if(b.dataset.bn==='foto'){const all=l.every(({x})=>x.foto);l.forEach(({x})=>x.foto=!all);toast(`Foto für ${l.length} Punkte ${all?'entfernt':'gesetzt'}`)}
+  if(b.dataset.bn==='nf'){const all=l.every(({x})=>x.nf);l.forEach(({x})=>{x.nf=all?'':date;touch(x,'nf')});toast(`Nicht gefunden für ${l.length} Punkte ${all?'entfernt':'gesetzt'}`)}
+  else if(b.dataset.bn==='foto'){const all=l.every(({x})=>x.foto);l.forEach(({x})=>x.foto=!all);toast(`Foto für ${l.length} Punkte ${all?'entfernt':'gesetzt'}`)}
   else if(+b.dataset.bn===13&&mode()==='revision'){const sts=l.map(({x})=>st13(x)),same=sts.every(v=>v===sts[0]),nx=same?next13(sts[0]):(diff13()?'W':'X');l.forEach(({x})=>set13(x,nx));toast(`13: für ${l.length} Punkte ${nx==='W'?'weiß':nx==='S'?'schwarz':nx==='X'?'gestrichen':'entfernt'}`)}
   else{const n=+b.dataset.bn,all=l.every(({x})=>isSet(x,n));l.forEach(({x})=>{if(isSet(x,n)===all)tapSym(x,n)});toast(`${n} ${SHORT[n-1]}: für ${l.length} Punkte ${all?'entfernt':(mode()==='begehung'?'als offen markiert':'gesetzt')}`)}
   save();renderDay()};
@@ -659,6 +679,7 @@ function renderSteu(){
   (LD().steu||STEU).map(([k,l,h,t])=>`<div class="fld"><label for="s_${k}">${esc(fixLbl(l))}</label>${t==='abc'?`<select id="s_${k}" data-k="${k}"><option value=""></option>${['A','B','C'].map(v=>`<option${p.steu[k]===v?' selected':''}>${v}</option>`).join('')}</select>`:t==='sel'?
     `<select id="s_${k}" data-k="${k}"><option value=""></option><option value="1"${p.steu[k]==='1'?' selected':''}>1 (Ö)</option><option value="2"${p.steu[k]==='2'?' selected':''}>2 (${esc(LD().partner)})</option></select>`:
     `<input type="text" id="s_${k}" data-k="${k}" value="${esc(p.steu[k]||'')}">`}${h?`<small>${esc(h)}</small>`:''}</div>`).join('');
+  $('setCam').checked=!!S.cam;
   $('pname').oninput=e=>{p.name=e.target.value||'Ohne Namen';save();renderHead()};
   $('steuForm').querySelectorAll('[data-k]').forEach(el=>{el.oninput=el.onchange=()=>{p.steu[el.dataset.k]=el.value;if(el.dataset.k==='laenge'||el.dataset.k==='frei')p.steu.kmAuto=false;save()}});
 }
@@ -711,11 +732,11 @@ function renderExp(){
   $('expTbl').innerHTML='<tr><th>GUW_PKTNR_NEU</th>'+LEG.map(([n])=>`<th title="${esc(LEG[n-1][1])}">${n}</th>`).join('')+'<th>Anmerkung</th>'+TASKS.map(t=>`<th>${esc(t.col.replace('Datum ',''))}</th>`).join('')+(fe?'<th>Foto</th>':'')+'</tr>'+
     rows.map(x=>`<tr><td>${esc(x.nr)}</td>`+LEG.map(([n])=>`<td><b>${hasNum(x,n)?'X':''}</b></td>`).join('')+`<td>${esc(x.note||'')}</td>`+dateCols(x).map(a=>`<td>${esc(a.map(de).join(', '))}</td>`).join('')+(fe?`<td>${x.foto?'X':''}</td>`:'')+'</tr>').join('');
   $('statTbl').innerHTML='<tr><th>Nr.</th><th>Bedeutung</th><th>Anzahl</th><th>Grenzzeichen</th></tr>'+LEG.map(([n,t])=>{const l=p.pts.filter(x=>hasNum(x,n)).map(x=>x.nr);return `<tr><td>${n}</td><td>${esc(t)}</td><td>${l.length}</td><td>${esc(l.join(', '))}</td></tr>`}).join('');
-  const ol=p.pts.filter(x=>Object.keys(x.todo||{}).length);
-  $('openTbl').innerHTML='<tr><th>Grenzzeichen</th><th>Offene Arbeiten</th><th>Notiz</th></tr>'+(ol.length?ol.map(x=>`<tr><td>${esc(x.nr)}</td><td>${esc(Object.keys(x.todo).map(Number).sort((a,b)=>a-b).map(n=>n+' '+SHORT[n-1]).join(', '))}</td><td>${esc(x.note||'')}</td></tr>`).join(''):'<tr><td colspan="3" class="mut">Keine offenen Arbeiten.</td></tr>');
-  $('openCopy').onclick=()=>copyText(ol.map(x=>x.nr+': '+Object.keys(x.todo).map(Number).sort((a,b)=>a-b).map(n=>n+' '+SHORT[n-1]).join(', ')+(x.note?' ('+x.note+')':'')).join('\n')||'Keine offenen Arbeiten.',$('expMsg'),'Liste kopiert.');
+  const ol=p.pts.filter(x=>Object.keys(x.todo||{}).length||x.nf);
+  $('openTbl').innerHTML='<tr><th>Grenzzeichen</th><th>Offene Arbeiten</th><th>Notiz</th></tr>'+(ol.length?ol.map(x=>`<tr><td>${esc(x.nr)}</td><td>${esc([x.nf?'? nicht gefunden':'',...Object.keys(x.todo||{}).map(Number).sort((a,b)=>a-b).map(n=>n+' '+SHORT[n-1])].filter(Boolean).join(', '))}</td><td>${esc(x.note||'')}</td></tr>`).join(''):'<tr><td colspan="3" class="mut">Keine offenen Arbeiten.</td></tr>');
+  $('openCopy').onclick=()=>copyText(ol.map(x=>x.nr+': '+[x.nf?'nicht gefunden':'',...Object.keys(x.todo||{}).map(Number).sort((a,b)=>a-b).map(n=>n+' '+SHORT[n-1])].filter(Boolean).join(', ')+(x.note?' ('+x.note+')':'')).join('\n')||'Keine offenen Arbeiten.',$('expMsg'),'Liste kopiert.');
   $('expMsg').textContent=(p.pts.length>40?'Die Vorschau zeigt die ersten 40 Punkte. ':'')+'Die Datumsspalten ergeben sich aus den Symbolen: Richten/Setzen aus 5 und 6, Weiß und Schwarz aus 13, Freihalten aus 14 und 15. Das X in Spalte 13 steht, sobald schwarz gemalt wurde.';
-  exportSkin();
+  exportSkin();renderPhCard();
 }
 async function loadXlsx(){
   if(window.XLSX)return;
@@ -774,7 +795,7 @@ function crc32(u){let c,t=crc32.t;if(!t){t=crc32.t=[];for(let n=0;n<256;n++){c=n
 function zipStore(files){
   const enc=new TextEncoder(),parts=[],cen=[];let off=0;
   const w16=(a,v)=>a.push(v&255,(v>>>8)&255),w32=(a,v)=>a.push(v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255);
-  files.forEach(f=>{const nm=enc.encode(f.name),d=enc.encode(f.data),c=crc32(d);
+  files.forEach(f=>{const nm=enc.encode(f.name),d=typeof f.data==='string'?enc.encode(f.data):f.data,c=crc32(d);
     const h=[];w32(h,0x04034b50);w16(h,20);w16(h,0x0800);w16(h,0);w16(h,0);w16(h,0x21);w32(h,c);w32(h,d.length);w32(h,d.length);w16(h,nm.length);w16(h,0);
     parts.push(Uint8Array.from(h),nm,d);
     const e=[];w32(e,0x02014b50);w16(e,20);w16(e,20);w16(e,0x0800);w16(e,0);w16(e,0);w16(e,0x21);w32(e,c);w32(e,d.length);w32(e,d.length);w16(e,nm.length);w16(e,0);w16(e,0);w16(e,0);w16(e,0);w32(e,0);w32(e,off);
@@ -844,6 +865,7 @@ function mergePoint(a,b,stats,who){
   if(!a.typ&&b.typ){a.typ=b.typ;ch=true}if(!a.anm&&b.anm){a.anm=b.anm;ch=true}
   if(a.y===undefined||a.y===''){if(b.y){a.y=b.y;a.x=b.x}}
   if(b.foto&&!a.foto){a.foto=true;ch=true;stats.foto++}
+  if(b.nf&&!a.nf){a.nf=b.nf;ch=true;stats.todo++}
   if(b.note&&b.note!==a.note){const t=(who?b.note+' ('+who+')':b.note);if(!a.note)a.note=t;else if(!a.note.includes(b.note))a.note+=' | '+t;ch=true;stats.notes++}
   a.nums=a.nums||{};a.p13=a.p13||{};a.todo=a.todo||{};a.by=a.by||{};a.ft=a.ft||{};
   Object.entries(b.nums||{}).forEach(([n,ds])=>{const cur=a.nums[n]||[],add=ds.filter(d=>!cur.includes(d));if(add.length){a.nums[n]=uniq([...cur,...add]).sort();stats.done+=add.length;ch=true}});
@@ -915,6 +937,52 @@ document.addEventListener('click',e=>{
   else{const f=Math.max(0,r.from-sz);setRange(f,f+sz-1)}
   const bar=$('rangeBar');if(bar&&bar.scrollIntoView)bar.scrollIntoView({block:'start'});
 });
+
+/* ---------- Fotos mit Dateinamen ---------- */
+const PH={};let camIdx=-1,pdelArm=null,phClearArm=false;
+function fkey(pj,nr){return pj+'|'+nr}
+function fname(nr){return String(nr).trim().replace(/\s+/g,'').replace(/[\/\\]+/g,'-').replace(/[^A-Za-z0-9ÄÖÜäöüß._-]+/g,'')||'Foto'}
+function phCount(x){return (PH[fkey(S.cur,x.nr)]||[]).length}
+function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('gz_fotos',1);r.onupgradeneeded=()=>{r.result.createObjectStore('p',{keyPath:'id'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function idbAll(){const d=await idb();return new Promise((ok,no)=>{const q=d.transaction('p').objectStore('p').getAll();q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})}
+async function idbPut(rec){const d=await idb();return new Promise((ok,no)=>{const t=d.transaction('p','readwrite');t.objectStore('p').put(rec);t.oncomplete=()=>ok();t.onerror=()=>no(t.error)})}
+async function idbDel(id){const d=await idb();return new Promise((ok,no)=>{const t=d.transaction('p','readwrite');t.objectStore('p').delete(id);t.oncomplete=()=>ok();t.onerror=()=>no(t.error)})}
+async function loadPh(){try{const all=await idbAll();Object.keys(PH).forEach(k=>delete PH[k]);all.sort((a,b)=>a.at<b.at?-1:1).forEach(r=>{(PH[fkey(r.proj,r.nr)]=PH[fkey(r.proj,r.nr)]||[]).push({id:r.id,name:r.name,d:r.d,proj:r.proj})});}catch(e){}render()}
+function phPanel(x,i){if(!S.cam)return'';const l=PH[fkey(S.cur,x.nr)]||[];
+  return `<div class="plist"><div class="mut">Fotos: ${l.length?l.map(r=>`${esc(r.name)} <button class="sm" data-pdel="${esc(r.id)}">${pdelArm===r.id?'Sicher?':'Löschen'}</button>`).join(' · '):'noch keine'}</div><label class="mut"><input type="checkbox" data-fotoflag="${i}"${x.foto?' checked':''}> Foto-Haken gesetzt</label></div>`}
+document.addEventListener('change',e=>{const c=e.target.closest&&e.target.closest('input[data-fotoflag]');if(c){P().pts[+c.dataset.fotoflag].foto=c.checked;save();renderDay()}});
+async function shrink(file){const url=URL.createObjectURL(file);try{
+  const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('Bild nicht lesbar'));i.src=url});
+  const sc=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
+  c.width=Math.round(img.naturalWidth*sc);c.height=Math.round(img.naturalHeight*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('Bild nicht lesbar')),'image/jpeg',0.85))}finally{URL.revokeObjectURL(url)}}
+$('camIn').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f||camIdx<0)return;
+  const p=P(),x=p.pts[camIdx];camIdx=-1;if(!x)return;
+  try{
+    let blob,ext='jpg';try{blob=await shrink(f)}catch(_){blob=f;ext=((f.type||'image/jpeg').split('/')[1]||'jpg').replace('jpeg','jpg')}
+    const base=fname(x.nr),have=new Set((PH[fkey(p.id,x.nr)]||[]).map(r=>r.name.replace(/\.[^.]+$/,'')));let name=base,k=0;while(have.has(name)){k++;name=base+'_'+k}
+    await idbPut({id:p.id+'|'+name,proj:p.id,nr:x.nr,name:name+'.'+ext,at:new Date().toISOString(),d:date,blob});
+    x.foto=true;touch(x,'foto');save();await loadPh();toast(`${x.nr}: Foto gespeichert als ${name}.${ext}`);
+  }catch(err){toast('Foto konnte nicht gespeichert werden')}};
+$('setCam').onchange=e=>{S.cam=e.target.checked;save();renderDay()};
+function renderPhCard(){
+  const pj=S.cur,l=Object.entries(PH).filter(([k])=>k.startsWith(pj+'|')).flatMap(([k,v])=>v),dl=l.filter(r=>r.d===date);
+  $('phInfo').textContent=S.cam?`In diesem Abschnitt: ${l.length} Fotos, davon ${dl.length} vom gewählten Tag (${de(date)}). Das ZIP enthält die Fotos mit den Dateinamen der Grenzzeichen. Aus dem ZIP die Bilder am Computer entpacken oder auf dem iPhone in „Dateien“.`:'Die Kamera-Funktion ist ausgeschaltet. Einschalten unter „Steuerung“, Einstellungen.';
+  $('phDay').disabled=!dl.length;$('phAll').disabled=!l.length;$('phClear').disabled=!l.length;
+  $('phClear').textContent=phClearArm?'Wirklich alle löschen?':'Fotos löschen';
+}
+async function exportPhotos(only){
+  const m=$('phMsg'),pj=S.cur,l=Object.entries(PH).filter(([k])=>k.startsWith(pj+'|')).flatMap(([k,v])=>v).filter(r=>!only||r.d===only);
+  if(!l.length){m.textContent='Keine Fotos.';return}m.textContent='Wird erstellt …';
+  try{const all=await idbAll(),by=Object.fromEntries(all.map(r=>[r.id,r])),files=[];
+    for(const r of l){const rec=by[r.id];if(rec)files.push({name:rec.name,data:new Uint8Array(await rec.blob.arrayBuffer())})}
+    const buf=zipStore(files),nm='Fotos_'+fname(P().name||'Abschnitt')+(only?'_'+only:'')+'.zip';
+    await saveFile(new File([buf],nm,{type:'application/zip'}),m);
+  }catch(e){m.textContent='Fotos konnten nicht gepackt werden: '+(e&&e.message||e)}}
+$('phDay').onclick=()=>exportPhotos(date);$('phAll').onclick=()=>exportPhotos(null);
+$('phClear').onclick=async()=>{if(!phClearArm){phClearArm=true;renderPhCard();return}
+  phClearArm=false;try{const all=await idbAll();for(const r of all)if(r.proj===S.cur)await idbDel(r.id);await loadPh();$('phMsg').textContent='Fotos dieses Abschnitts gelöscht.'}catch(e){$('phMsg').textContent='Löschen nicht möglich.'}};
 $('xlsBtn').onclick=()=>exportXl('xls');$('xlsxBtn').onclick=()=>exportXl('xlsx');$('shareBtn').onclick=()=>exportXl('xlsx','share');$('linkBtn').onclick=()=>exportXl('xlsx','link');
 async function copyText(t,msgEl,ok){
   try{await navigator.clipboard.writeText(t);msgEl.textContent=ok}
@@ -935,6 +1003,7 @@ function renderNeed(){syncKm();$('kmCard').classList.toggle('hide',LD().form==='
   const neu=c3+c4+c9,erl=doneN(3).length+doneN(4).length+doneN(9).length;
   $('needBig').innerHTML=`<div class="tile red"><b>${neu}</b><em>neue Grenzzeichen</em><span>3: ${c3} · 4: ${c4} · 9: ${c9}</span><span>schon ersetzt/gesetzt: ${erl}</span></div>
    <div class="tile red"><b>${c12}</b><em>neue Unterlagsplatten</em><span>Symbol 12</span><span>schon erneuert: ${doneN(12).length}</span></div>
+   <div class="tile red"><b>${L.filter(({x})=>x.nf).length}</b><em>nicht gefunden</em><span>nur in der App, nicht im Export</span></div>
    <div class="tile"><b>${total}</b><em>offene Arbeiten gesamt</em><span>${L.filter(({x})=>Object.keys(x.todo||{}).length).length} Grenzzeichen betroffen</span></div>`;
   const pr0=P(),st0=pr0.steu||(pr0.steu={}),kc=kmCalc(pr0),auto=st0.kmAuto!==false;
   $('kmAllV').textContent=kc.used?fkm(kc.all):'–';$('kmFrV').textContent=kc.used?fkm(kc.fr):'–';
@@ -942,6 +1011,7 @@ function renderNeed(){syncKm();$('kmCard').classList.toggle('hide',LD().form==='
   $('kmAuto').onchange=e=>{st0.kmAuto=e.target.checked;save();renderNeed()};
   $('kmL').oninput=e=>{st0.laenge=e.target.value;save()};$('kmF').oninput=e=>{st0.frei=e.target.value;save()};
   $('kmHint').textContent=!kc.used?'Keine Koordinaten vorhanden. Bitte die Access-Tabelle mit den Spalten Y und X erneut einfügen.':(kc.missing?kc.missing+' von '+kc.n+' Grenzzeichen ohne Koordinaten, diese Strecken fehlen.':'')+(auto?' Berechnet als Luftlinie zwischen aufeinanderfolgenden Grenzzeichen der Liste. Freigemacht zählt eine Strecke, wenn beide Grenzzeichen Symbol 14 haben. '+(pr0.name?'':''):'');
+  $('nfList').innerHTML='<tr>'+(needScope==='all'?'<th>Abschnitt</th>':'')+'<th>Grenzzeichen</th><th>Seit</th><th>Notiz</th></tr>'+(L.some(({x})=>x.nf)?L.filter(({x})=>x.nf).map(({x,pr})=>`<tr>${needScope==='all'?`<td>${esc(pr)}</td>`:''}<td>${esc(x.nr)}</td><td>${esc(de(x.nf))}</td><td>${esc(x.note||'')}</td></tr>`).join(''):'<tr><td colspan="4" class="mut">Keine Grenzzeichen als „nicht gefunden“ markiert.</td></tr>');
   $('needTbl').innerHTML='<tr><th></th><th>Nr.</th><th>Bedeutung</th><th>Offen</th><th>Erledigt</th></tr>'+LEG.map(([n,t])=>`<tr><td class="ni"><svg><use href="#ic${n}"/></svg></td><td>${n}</td><td>${esc(SHORT[n-1])}</td><td><b style="color:${openN(n).length?'var(--rd)':'inherit'}">${openN(n).length}</b></td><td>${doneN(n).length}</td></tr>`).join('');
   const rows=L.flatMap(({x,pr})=>[3,4,9].filter(n=>x.todo&&x.todo[n]).map(n=>({pr,nr:x.nr,n,note:x.note||''})));
   $('needList').innerHTML='<tr>'+(needScope==='all'?'<th>Abschnitt</th>':'')+'<th>Grenzzeichen</th><th>Symbol</th><th>Notiz</th></tr>'+(rows.length?rows.map(r=>`<tr>${needScope==='all'?`<td>${esc(r.pr)}</td>`:''}<td>${esc(r.nr)}</td><td>${r.n} ${esc(SHORT[r.n-1])}</td><td>${esc(r.note)}</td></tr>`).join(''):'<tr><td colspan="4" class="mut">Keine offenen Grenzzeichen-Neusetzungen.</td></tr>');
@@ -956,7 +1026,7 @@ function render(){
   ['day','need','pts','steu','exp'].forEach(t=>$('v-'+t).classList.toggle('hide',t!==tab));
   if(tab==='day')renderDay();if(tab==='need')renderNeed();if(tab==='pts'){delArm=null;renderPts()}if(tab==='steu')renderSteu();if(tab==='exp')renderExp();
 }
-render();
+render();loadPh();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
