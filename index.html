@@ -160,6 +160,7 @@ main{padding:12px;max-width:820px;margin:0 auto}
       <button id="dToday">Heute</button>
     </div>
     <div class="sum" id="daySum"></div>
+    <div class="rangeBar hide" id="rangeBar"></div>
     <div class="tools">
       <input type="text" id="q" placeholder="Punkt suchen …">
       <select id="flt"></select>
@@ -169,6 +170,7 @@ main{padding:12px;max-width:820px;margin:0 auto}
   </div>
   <details class="card"><summary>Legende der Symbole (Erklärung)</summary><ol id="legList"></ol></details>
   <div class="card" id="ptList"></div>
+  <div class="rangeBot hide" id="rangeBot"></div>
   <p class="mut" id="legend"></p>
 </section>
 
@@ -336,6 +338,18 @@ details.card summary{font-size:12px;text-transform:uppercase;letter-spacing:.09e
 .ib{padding:12px 3px 3px!important}
 .ib i{left:9px;top:3px;font-size:9px;line-height:1}
 #projSel{flex:1 1 0;min-width:0}
+.rangeBar{margin-top:10px;padding:10px;border:1px solid var(--ink);display:grid;gap:8px}
+.rbrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rbt{font-size:12px;text-transform:uppercase;letter-spacing:.09em;font-weight:700}
+.rbsel select{flex:1 1 0;min-width:0}
+.rbsel select#rSize{flex:0 0 30%}
+.rbsel span{flex:0 0 auto}
+.rbnav button{flex:0 0 44px}
+.rblab{white-space:nowrap}
+.rblab{flex:1;text-align:center;font-variant-numeric:tabular-nums;font-weight:600}
+.rangeBot{display:flex;align-items:center;gap:8px;margin:12px 0}
+.rangeBot.hide,.rangeBar.hide{display:none}
+.rangeBar button:disabled,.rangeBot button:disabled{opacity:.35}
 .btnlike{display:inline-block;padding:8px 12px;border:1px solid var(--ink);cursor:pointer;font-weight:500}
 .ib.ext::before{content:'';position:absolute;top:5px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--ink)}
 .ib.on.ext::before{background:#111}
@@ -434,7 +448,7 @@ $('projNew').onclick=()=>{
 /* ---------- Arbeitstag ---------- */
 let filt='all',query='';
 function renderDay(){
-  $('dDate').value=date;
+  $('dDate').value=date;renderRange();
   const p=P();
   const hasDay=x=>Object.values(x.nums||{}).some(a=>a.includes(date));
   $('daySum').innerHTML=`<span class="chip">Heute bearbeitet: ${p.pts.filter(hasDay).length}</span><span class="chip" style="${p.pts.some(x=>Object.keys(x.todo||{}).length)?'border-color:var(--rd);color:var(--rd)':''}">Offen: ${p.pts.filter(x=>Object.keys(x.todo||{}).length).length}</span><span class="chip">Foto ${p.pts.filter(x=>x.foto).length}/${p.pts.length}</span><span class="chip">${p.pts.length} Punkte</span>`;
@@ -454,7 +468,9 @@ function renderDay(){
 }
 function visible(){
   const p=P(),q=query.trim().toLowerCase();
-  return p.pts.map((x,i)=>({x,i})).filter(({x})=>{
+  const v=!q&&p.view?rangeOf(p):null;
+  return p.pts.map((x,i)=>({x,i})).filter(({x,i})=>{
+    if(v&&(i<v.from||i>v.to))return false;
     if(q&&!(x.nr.toLowerCase().includes(q)||(x.anm||'').toLowerCase().includes(q)))return false;
     if(filt==='nofoto')return !x.foto;
     if(filt==='todo')return Object.keys(x.todo||{}).length>0;
@@ -867,6 +883,38 @@ $('syncCopy').onclick=()=>copyText(stand(),$('syncMsg'),'Stand kopiert. Dem Koll
 $('syncFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;applyStand(await f.text());e.target.value=''};
 $('syncIn').onclick=()=>{const t=$('syncTxt').value.trim();if(!t){$('syncMsg').textContent='Bitte zuerst den Text einfügen.';return}applyStand(t);$('syncTxt').value=''};
 $('syncUndo').onclick=()=>{try{const t=window._undoS||localStorage.getItem(KEY+'_undo');if(!t)throw 0;S=JSON.parse(t);S.projects&&Object.values(S.projects).forEach(pr=>pr.pts.forEach(migrate));save();render();$('syncMsg').textContent='Das letzte Einlesen wurde rückgängig gemacht.'}catch(e){$('syncMsg').textContent='Es gibt nichts rückgängig zu machen.'}};
+
+/* ---------- Bereich anzeigen ---------- */
+function rangeOf(p){const n=p.pts.length;if(!p.view||!n)return null;let f=Math.max(0,Math.min(p.view.from|0,n-1)),t=Math.max(f,Math.min(p.view.to|0,n-1));return{from:f,to:t,n}}
+function renderRange(){
+  const p=P(),n=p.pts.length,el=$('rangeBar'),bot=$('rangeBot');
+  if(n<10){el.classList.add('hide');bot.classList.add('hide');return}
+  el.classList.remove('hide');
+  const r=rangeOf(p),f=r?r.from:0,t=r?r.to:n-1,sz=t-f+1,all=!r||sz>=n;
+  const sizes=[0,25,50,100];
+  const cur=all?0:(sizes.includes(sz)?sz:-1);
+  const o=(a,sel)=>p.pts.map((x,i)=>`<option value="${i}"${i===sel?' selected':''}>${esc(x.nr)}</option>`).join('');
+  const lab=all?`alle ${n} Punkte`:`Punkt ${f+1}–${t+1} von ${n}`;
+  el.innerHTML=`<div class="rbt">Anzeigen</div>
+    <div class="rbrow rbnav"><button data-rp="prev" aria-label="Vorheriger Block"${all||f===0?' disabled':''}>‹</button><span class="rblab">${lab}</span><button data-rp="next" aria-label="Nächster Block"${all||t>=n-1?' disabled':''}>›</button></div>
+    <div class="rbrow rbsel"><select id="rSize" aria-label="Anzahl">${sizes.map(v=>`<option value="${v}"${cur===v?' selected':''}>${v?v+' Stk.':'Alle'}</option>`).join('')}${cur===-1?`<option value="-1" selected>${sz} Stk.</option>`:''}</select><select id="rFrom" aria-label="von">${o(0,f)}</select><span>–</span><select id="rTo" aria-label="bis">${o(0,t)}</select></div>`;
+  if(all){bot.classList.add('hide')}else{bot.classList.remove('hide');bot.innerHTML=`<button data-rp="prev"${f===0?' disabled':''}>‹ Zurück</button><span class="rblab">${lab}</span><button class="pri" data-rp="next"${t>=n-1?' disabled':''}>Weiter ›</button>`}
+}
+function setRange(f,t){const p=P(),n=p.pts.length;f=Math.max(0,Math.min(f,n-1));t=Math.max(f,Math.min(t,n-1));p.view=(f===0&&t>=n-1)?null:{from:f,to:t};save();renderDay()}
+document.addEventListener('change',e=>{
+  const id=e.target.id;if(!['rSize','rFrom','rTo'].includes(id))return;
+  const p=P(),n=p.pts.length,r=rangeOf(p),f=r?r.from:0,t=r?r.to:n-1;
+  if(id==='rSize'){const v=+e.target.value;if(v===0)setRange(0,n-1);else if(v>0)setRange(f,f+v-1)}
+  else if(id==='rFrom'){const v=+e.target.value,sz=t-f+1;setRange(v,v+(r?sz:50)-1)}
+  else{const v=+e.target.value;setRange(Math.min(f,v),v)}
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-rp]');if(!b||b.disabled)return;
+  const p=P(),n=p.pts.length,r=rangeOf(p);if(!r)return;const sz=r.to-r.from+1;
+  if(b.dataset.rp==='next'){const f=r.from+sz;if(f>=n)return;setRange(f,f+sz-1)}
+  else{const f=Math.max(0,r.from-sz);setRange(f,f+sz-1)}
+  const bar=$('rangeBar');if(bar&&bar.scrollIntoView)bar.scrollIntoView({block:'start'});
+});
 $('xlsBtn').onclick=()=>exportXl('xls');$('xlsxBtn').onclick=()=>exportXl('xlsx');$('shareBtn').onclick=()=>exportXl('xlsx','share');$('linkBtn').onclick=()=>exportXl('xlsx','link');
 async function copyText(t,msgEl,ok){
   try{await navigator.clipboard.writeText(t);msgEl.textContent=ok}
